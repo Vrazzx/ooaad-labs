@@ -1,5 +1,4 @@
 using GameServer.Actors;
-using GameServer.Adapters;
 using GameServer.Interfaces;
 using GameServer.Models;
 using GameServer.Models.Collisions;
@@ -19,10 +18,6 @@ public static class GameServices
         services.TryAddSingleton<GameCollisions>();
         services.TryAddScoped<Game>();
         services.TryAddSingleton<GameSessionFactory>();
-        services.TryAddKeyedScoped<ObjectAdapterFactory<IMovingObject>>(
-            "Adapters.IMovingObject", (_, _) => properties => new ShipNavigationAdapter(properties));
-        services.TryAddKeyedScoped<ObjectAdapterFactory<IRotatingObject>>(
-            "Adapters.IRotatingObject", (_, _) => properties => new ShipNavigationAdapter(properties));
         return services;
     }
 }

@@ -10,8 +10,7 @@ public static class NavigationServices
         services.AddKeyedSingleton<IReadOnlyList<string>>("Specs.Move", ["Commands.Move"]);
         services.AddKeyedSingleton<IReadOnlyList<string>>("Specs.Rotate", ["Commands.Rotate"]);
 
-        new RegisterIoCDependencyMoveCommand(services).Execute();
-        new RegisterIoCDependencyRotateCommand(services).Execute();
+        services.AddGeneratedGameCommands(typeof(MoveCommand).Assembly);
         new RegisterIoCDependencyMacroCommand(services).Execute();
         new RegisterIoCDependencyMacroMoveRotate(services).Execute();
         new RegisterIoCDependencySendCommand(services).Execute();
