@@ -1,14 +1,12 @@
 using System.Reflection;
-using GameServer.Interfaces;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace GameServer.Adapters;
 
-public class DictionaryAdapterProxy : DispatchProxy
+public partial class DictionaryAdapterProxy : DispatchProxy
 {
     private IDictionary<string, object> _properties = null!;
-    private IServiceProvider _services = null!;
-    private Type _contract = null!;
+    private Func<string, object?>? _read = null;
+    private Action<string, object?>? _write = null;
 
     internal static TContract Create<TContract>(IDictionary<string, object> properties, IServiceProvider services)
         where TContract : class
@@ -16,32 +14,31 @@ public class DictionaryAdapterProxy : DispatchProxy
         var adapter = Create<TContract, DictionaryAdapterProxy>();
         var proxy = (DictionaryAdapterProxy)(object)adapter;
         proxy._properties = properties;
-        proxy._services = services;
-        proxy._contract = typeof(TContract);
+        proxy.Configure(services, typeof(TContract));
         return adapter;
     }
+
+    partial void Configure(IServiceProvider services, Type contract);
 
     protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
     {
         var method = targetMethod?.Name ?? throw new ArgumentNullException(nameof(targetMethod));
-        var property = method[4..];
         if (method.StartsWith("get_", StringComparison.Ordinal))
         {
-            var read = _services.GetKeyedService<AdapterPropertyGetter>((_contract, property));
-            return read is null ? _properties[property] : read(_properties);
+            var property = method[4..];
+            return _read is null ? _properties[property] : _read(property);
         }
 
         if (method.StartsWith("set_", StringComparison.Ordinal))
         {
-            var write = _services.GetKeyedService<AdapterPropertySetter>((_contract, property));
-            var value = args![0];
-            if (write is null)
+            var property = method[4..];
+            if (_write is null)
             {
-                _properties[property] = value!;
+                _properties[property] = args![0]!;
             }
             else
             {
-                write(_properties, value);
+                _write(property, args![0]);
             }
 
             return null;
