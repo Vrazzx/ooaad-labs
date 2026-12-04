@@ -1,6 +1,5 @@
 using GameServer.Commands;
 using GameServer.Models;
-using GameServer.Repositories;
 using Xunit;
 
 namespace GameServer.Tests.Commands;
@@ -13,12 +12,12 @@ public sealed class FireCommandTests
         var ship = new Ship(new ShipDefinition(
             Guid.NewGuid(), Guid.NewGuid(), new Vector(5, 6), new Vector(0, 0), new Angle(1, 4), default));
         var launcher = new TorpedoLauncher(ship, new TorpedoLoadout(ammunition: 1, torpedoSpeed: 3));
-        var torpedoes = new GameObjectRepository<Torpedo>();
+        var torpedoes = new TorpedoField();
         var command = new FireCommand(launcher, torpedoes);
 
         command.Execute();
 
-        var torpedo = Assert.Single(torpedoes.Objects).Snapshot();
+        var torpedo = Assert.Single(torpedoes.Objects);
         Assert.Equal(ship.Id, torpedo.SourceId);
         Assert.Equal(ship.Location, torpedo.Location);
         Assert.Equal(new Vector(0, 3), torpedo.Velocity);
