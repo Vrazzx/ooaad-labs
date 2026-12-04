@@ -2,14 +2,12 @@ using GameServer.Interfaces;
 
 namespace GameServer.Models;
 
-internal sealed class Ship(ShipDefinition definition) : IFiringShip
+internal sealed class Ship(ShipDefinition definition)
 {
     public Guid Id => definition.Id;
     public Guid OwnerId => definition.OwnerId;
     public int CollisionShape => definition.CollisionShape;
-    public int TorpedoSpeed => definition.TorpedoSpeed;
     public bool IsDisabled { get; set; }
-    public int Ammunition { get; private set; } = definition.Ammunition;
     public IDictionary<string, object> Properties { get; } = new Dictionary<string, object>
     {
         ["ObjectId"] = definition.Id,
@@ -22,6 +20,5 @@ internal sealed class Ship(ShipDefinition definition) : IFiringShip
     public Vector Location => (Vector)Properties[nameof(IMovingObject.Location)];
     public Angle Angle => (Angle)Properties[nameof(IRotatingObject.Angle)];
 
-    public void SpendTorpedo() => Ammunition--;
-    public ShipSnapshot Snapshot() => new(Id, Location, Angle, Ammunition, IsDisabled);
+    public ShipSnapshot Snapshot() => new(Id, Location, Angle) { IsDisabled = IsDisabled };
 }
