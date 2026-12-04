@@ -47,7 +47,7 @@ public sealed class CollisionSessionTests
         await using var game = await services.GetRequiredService<GameSessionFactory>().CreateAsync();
         var token = TestContext.Current.CancellationToken;
         var source = ShipAt(0, 0);
-        var target = ShipAt(1, 0);
+        var target = ShipAt(1, 0) with { AngularVelocity = new Angle(1, 4) };
         await game.AddArmedShipAsync(source, new TorpedoLoadout(ammunition: 1, torpedoSpeed: 2), token);
         await game.AddShipAsync(target, token);
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => game.AddArmedShipAsync(
@@ -63,6 +63,9 @@ public sealed class CollisionSessionTests
         Assert.Empty(snapshot.Torpedoes);
         Assert.True(snapshot.Ships.Single(ship => ship.Id == target.Id).IsDisabled);
         await Assert.ThrowsAsync<InvalidOperationException>(() => game.FireAsync(target.OwnerId, target.Id, token));
+
+        var next = await game.TickAsync(token);
+        Assert.Equal(new Angle(1, 4), next.Ships.Single(ship => ship.Id == target.Id).Angle);
     }
 
     private static ShipDefinition ShipAt(int x, int y, int dx = 0) =>

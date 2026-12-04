@@ -1,8 +1,23 @@
+using GameServer.Interfaces;
+
 namespace GameServer.Models.Collisions;
 
-internal sealed class GameCollisions(CollisionTable table)
+internal sealed class GameCollisions(CollisionTable table) : IGameShipRule, ITorpedoLoadoutRule
 {
     private readonly CollisionSweep _sweep = new(table);
+    private readonly HashSet<Guid> _disabled = [];
+
+    public bool IsDisabled(Guid ship) => _disabled.Contains(ship);
+
+    public void Disable(Ship ship) => _disabled.Add(ship.Id);
+
+    public void CheckAvailable(Ship ship)
+    {
+        if (IsDisabled(ship.Id))
+        {
+            throw new InvalidOperationException("The ship is disabled.");
+        }
+    }
 
     public void Validate(ShipDefinition ship)
     {
