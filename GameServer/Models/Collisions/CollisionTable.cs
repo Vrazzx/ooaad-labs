@@ -1,8 +1,6 @@
-using System.Text.Json;
-
 namespace GameServer.Models.Collisions;
 
-public sealed class CollisionTable
+public sealed partial class CollisionTable
 {
     private readonly CollisionTableData _data;
     private readonly int _offsetSize;
@@ -46,11 +44,6 @@ public sealed class CollisionTable
             secondVelocity.X - firstVelocity.X, secondVelocity.Y - firstVelocity.Y);
         return (_data.Classifications[index / 8] & (1 << (index % 8))) != 0;
     }
-
-    public void Save(Stream target) => JsonSerializer.Serialize(target, _data);
-
-    public static CollisionTable Load(Stream source) => new(
-        JsonSerializer.Deserialize<CollisionTableData>(source) ?? throw new InvalidDataException("Empty collision table."));
 
     internal void Mark(int first, int second, int x, int y, int vx, int vy)
     {

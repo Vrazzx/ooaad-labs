@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace GameServer.DependencyInjection;
 
-public static class GeneratedCommandServices
+public static partial class GeneratedCommandServices
 {
     public static IServiceCollection AddGeneratedGameCommands(this IServiceCollection services, params Assembly[] assemblies)
     {
@@ -60,7 +60,7 @@ public static class GeneratedCommandServices
             Expression.New(constructor, parameter), parameter).Compile();
 
         services.TryAddKeyedScoped<ObjectAdapterFactory<TContract>>(adapterKey,
-            (scope, _) => properties => DictionaryAdapterProxy.Create<TContract>(properties));
+            (scope, _) => properties => DictionaryAdapterProxy.Create<TContract>(properties, scope));
         services.TryAddKeyedScoped<ObjectAdapterFactory<TContract>>(
             $"Adapters.{contract.FullName!.Replace('.', '_')}Adapter",
             (scope, _) => scope.GetRequiredKeyedService<ObjectAdapterFactory<TContract>>(adapterKey));
