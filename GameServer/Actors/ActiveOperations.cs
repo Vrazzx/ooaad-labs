@@ -22,6 +22,14 @@ public sealed class ActiveOperations : ICommand
         }
     }
 
+    internal void StopAll(Guid objectId)
+    {
+        foreach (var key in _queue.Where(key => key.ObjectId == objectId).ToArray())
+        {
+            Stop(key);
+        }
+    }
+
     public void Execute()
     {
         foreach (var key in _queue.ToArray())
