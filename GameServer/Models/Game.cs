@@ -25,6 +25,9 @@ internal sealed class Game(
         ships.Add(definition.Id, new Ship(definition));
     }
 
+    public void Fire(Guid player, Guid shipId) =>
+        new FireCommand(OwnedShip(player, shipId), torpedoes).Execute();
+
     public void Start(Guid player, Guid shipId, string operation) =>
         ChangeOperation(start, player, shipId, operation);
 

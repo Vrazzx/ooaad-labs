@@ -14,4 +14,5 @@ dotnet test GameServer.sln --configuration Release
 
 Зарегистрируйте сервисы через `services.AddGameServer()` и создайте сессию через `GameSessionFactory.CreateAsync()`.
 Каждая сессия обрабатывает команды в собственной ограниченной очереди и области DI. Команды `StartAsync` и
-`StopAsync` принимают имя операции `Move` или `Rotate`. Вызов `TickAsync` выполняет шаг активных операций и возвращает снимок игры.
+`StopAsync` принимают имя операции `Move` или `Rotate`. `FireAsync` проверяет владельца корабля и расходует одну
+торпеду. Вызов `TickAsync` выполняет шаг активных операций и снарядов и возвращает снимок игры.
