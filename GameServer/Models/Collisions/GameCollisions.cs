@@ -8,10 +8,17 @@ internal sealed class GameCollisions(CollisionTable table)
     {
         _ = table.Bounds(ship.CollisionShape);
         if (Math.Abs((long)ship.Velocity[0]) > table.MaximumStep ||
-            Math.Abs((long)ship.Velocity[1]) > table.MaximumStep ||
-            ship.TorpedoSpeed > table.MaximumStep)
+            Math.Abs((long)ship.Velocity[1]) > table.MaximumStep)
         {
             throw new ArgumentOutOfRangeException(nameof(ship), "The speed exceeds the prepared collision profile.");
+        }
+    }
+
+    public void Validate(TorpedoLoadout loadout)
+    {
+        if (loadout.TorpedoSpeed > table.MaximumStep)
+        {
+            throw new ArgumentOutOfRangeException(nameof(loadout), "The torpedo speed exceeds the prepared collision profile.");
         }
     }
 
