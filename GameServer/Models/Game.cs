@@ -12,21 +12,36 @@ internal sealed class Game(
     [FromKeyedServices("Actions.Start")] GameCommandFactory start,
     [FromKeyedServices("Actions.Stop")] GameCommandFactory stop)
 {
+    private readonly Dictionary<Guid, TorpedoLauncher> _launchers = [];
     private long _tick;
 
     public void AddShip(ShipDefinition definition)
     {
-        if (definition.Location.Dimension != 2 || definition.Velocity.Dimension != 2 ||
-            definition.Ammunition < 0 || definition.TorpedoSpeed <= 0)
+        if (definition.Location.Dimension != 2 || definition.Velocity.Dimension != 2)
         {
-            throw new ArgumentException("Expected 2D coordinates, nonnegative ammunition and positive torpedo speed.", nameof(definition));
+            throw new ArgumentException("Expected 2D coordinates.", nameof(definition));
         }
 
         ships.Add(definition.Id, new Ship(definition));
     }
 
-    public void Fire(Guid player, Guid shipId) =>
-        new FireCommand(OwnedShip(player, shipId), torpedoes).Execute();
+    public void AddArmedShip(ShipDefinition definition, TorpedoLoadout loadout)
+    {
+        ArgumentNullException.ThrowIfNull(loadout);
+        AddShip(definition);
+        _launchers.Add(definition.Id, new TorpedoLauncher(ships.Get(definition.Id), loadout));
+    }
+
+    public void Fire(Guid player, Guid shipId)
+    {
+        var ship = OwnedShip(player, shipId);
+        if (!_launchers.TryGetValue(ship.Id, out var launcher))
+        {
+            throw new InvalidOperationException("The ship has no torpedo launcher.");
+        }
+
+        new FireCommand(launcher, torpedoes).Execute();
+    }
 
     public void Start(Guid player, Guid shipId, string operation) =>
         ChangeOperation(start, player, shipId, operation);
@@ -47,8 +62,13 @@ internal sealed class Game(
     }
 
     public GameSnapshot Snapshot() =>
-        new(_tick, ships.Objects.Select(ship => ship.Snapshot()).ToArray(),
+        new(_tick, ships.Objects.Select(SnapshotShip).ToArray(),
             torpedoes.Objects.Select(torpedo => torpedo.Snapshot()).ToArray());
+
+    private ShipSnapshot SnapshotShip(Ship ship) => ship.Snapshot() with
+    {
+        Ammunition = _launchers.GetValueOrDefault(ship.Id)?.Ammunition ?? 0
+    };
 
     private Ship OwnedShip(Guid player, Guid shipId)
     {

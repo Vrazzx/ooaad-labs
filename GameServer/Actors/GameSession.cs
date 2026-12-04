@@ -20,6 +20,9 @@ public sealed class GameSession : IAsyncDisposable
     public Task AddShipAsync(ShipDefinition ship, CancellationToken cancellationToken = default) =>
         SendAsync(() => _game.AddShip(ship), cancellationToken);
 
+    public Task AddArmedShipAsync(ShipDefinition ship, TorpedoLoadout loadout, CancellationToken cancellationToken = default) =>
+        SendAsync(() => _game.AddArmedShip(ship, loadout), cancellationToken);
+
     public Task FireAsync(Guid player, Guid ship, CancellationToken cancellationToken = default) =>
         SendAsync(() => _game.Fire(player, ship), cancellationToken);
 
