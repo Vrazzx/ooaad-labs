@@ -17,10 +17,12 @@ public sealed class TorpedoMovementTests
         var services = scope.ServiceProvider;
         var game = services.GetRequiredService<Game>();
         var ship = new ShipDefinition(Guid.NewGuid(), Guid.NewGuid(), new Vector(0, 0), new Vector(0, 0),
-            default, new Angle(1, 4), 1, 2);
+            default, new Angle(1, 4));
         game.AddShip(ship);
 
-        new FireCommand(services.GetRequiredService<IGameObjectRepository<Ship>>().Get(ship.Id),
+        var launchedFrom = services.GetRequiredService<IGameObjectRepository<Ship>>().Get(ship.Id);
+        var launcher = new TorpedoLauncher(launchedFrom, new TorpedoLoadout(ammunition: 1, torpedoSpeed: 2));
+        new FireCommand(launcher,
             services.GetRequiredService<IGameObjectRepository<Torpedo>>()).Execute();
         game.Start(ship.OwnerId, ship.Id, "Rotate");
         var first = game.Advance();
