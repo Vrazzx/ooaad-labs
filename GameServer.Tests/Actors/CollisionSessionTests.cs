@@ -48,10 +48,10 @@ public sealed class CollisionSessionTests
         var token = TestContext.Current.CancellationToken;
         var source = ShipAt(0, 0);
         var target = ShipAt(1, 0);
-        await game.AddShipAsync(source, token);
+        await game.AddArmedShipAsync(source, new TorpedoLoadout(ammunition: 1, torpedoSpeed: 2), token);
         await game.AddShipAsync(target, token);
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => game.AddShipAsync(
-            ShipAt(10, 10) with { TorpedoSpeed = 4 }, token));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => game.AddArmedShipAsync(
+            ShipAt(10, 10), new TorpedoLoadout(ammunition: 1, torpedoSpeed: 4), token));
         await game.StartAsync(target.OwnerId, target.Id, "Rotate", token);
         await game.FireAsync(source.OwnerId, source.Id, token);
         var torpedo = Assert.Single((await game.ReadAsync(token)).Torpedoes);
@@ -66,5 +66,5 @@ public sealed class CollisionSessionTests
     }
 
     private static ShipDefinition ShipAt(int x, int y, int dx = 0) =>
-        new(Guid.NewGuid(), Guid.NewGuid(), new Vector(x, y), new Vector(dx, 0), default, default, 1, 2);
+        new(Guid.NewGuid(), Guid.NewGuid(), new Vector(x, y), new Vector(dx, 0), default, default);
 }
