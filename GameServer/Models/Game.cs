@@ -1,5 +1,4 @@
 using GameServer.Actors;
-using GameServer.Commands;
 using GameServer.Interfaces;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -7,12 +6,14 @@ namespace GameServer.Models;
 
 internal sealed class Game(
     IGameObjectRepository<Ship> ships,
-    IGameObjectRepository<Torpedo> torpedoes,
     ActiveOperations operations,
+    IEnumerable<IGameTickStep> tickSteps,
+    IEnumerable<IGameTickObserver> tickObservers,
+    IEnumerable<IGameSnapshotContributor> snapshotContributors,
+    IEnumerable<IGameShipRule> shipRules,
     [FromKeyedServices("Actions.Start")] GameCommandFactory start,
     [FromKeyedServices("Actions.Stop")] GameCommandFactory stop)
 {
-    private readonly Dictionary<Guid, TorpedoLauncher> _launchers = [];
     private long _tick;
 
     public void AddShip(ShipDefinition definition)
@@ -22,65 +23,79 @@ internal sealed class Game(
             throw new ArgumentException("Expected 2D coordinates.", nameof(definition));
         }
 
+        foreach (var rule in shipRules)
+        {
+            rule.Validate(definition);
+        }
+
         ships.Add(definition.Id, new Ship(definition));
     }
 
-    public void AddArmedShip(ShipDefinition definition, TorpedoLoadout loadout)
-    {
-        ArgumentNullException.ThrowIfNull(loadout);
-        AddShip(definition);
-        _launchers.Add(definition.Id, new TorpedoLauncher(ships.Get(definition.Id), loadout));
-    }
-
-    public void Fire(Guid player, Guid shipId)
+    public void Start(Guid player, Guid shipId, string operation)
     {
         var ship = OwnedShip(player, shipId);
-        if (!_launchers.TryGetValue(ship.Id, out var launcher))
-        {
-            throw new InvalidOperationException("The ship has no torpedo launcher.");
-        }
-
-        new FireCommand(launcher, torpedoes).Execute();
+        ExecuteOperation(start, ship, operation);
+        ship.ActiveOperations.Add(operation);
     }
 
-    public void Start(Guid player, Guid shipId, string operation) =>
-        ChangeOperation(start, player, shipId, operation);
-
-    public void Stop(Guid player, Guid shipId, string operation) =>
-        ChangeOperation(stop, player, shipId, operation);
+    public void Stop(Guid player, Guid shipId, string operation)
+    {
+        var ship = OwnedShip(player, shipId);
+        ExecuteOperation(stop, ship, operation);
+        ship.ActiveOperations.Remove(operation);
+    }
 
     public GameSnapshot Advance()
     {
-        operations.Execute();
-        foreach (var torpedo in torpedoes.Objects)
+        foreach (var observer in tickObservers)
         {
-            new MoveCommand(torpedo).Execute();
+            observer.BeforeTick();
+        }
+
+        operations.Execute();
+        foreach (var step in tickSteps)
+        {
+            step.Execute();
+        }
+
+        foreach (var observer in tickObservers)
+        {
+            observer.AfterTick();
         }
 
         _tick++;
         return Snapshot();
     }
 
-    public GameSnapshot Snapshot() =>
-        new(_tick, ships.Objects.Select(SnapshotShip).ToArray(),
-            torpedoes.Objects.Select(torpedo => torpedo.Snapshot()).ToArray());
-
-    private ShipSnapshot SnapshotShip(Ship ship) => ship.Snapshot() with
+    public GameSnapshot Snapshot()
     {
-        Ammunition = _launchers.GetValueOrDefault(ship.Id)?.Ammunition ?? 0
-    };
+        var snapshot = new GameSnapshot(_tick, ships.Objects.Select(ship => ship.Snapshot()).ToArray());
+        foreach (var contributor in snapshotContributors)
+        {
+            snapshot = contributor.Contribute(snapshot);
+        }
 
-    private Ship OwnedShip(Guid player, Guid shipId)
-    {
-        var ship = ships.Get(shipId);
-        return ship.OwnerId == player
-            ? ship
-            : throw new UnauthorizedAccessException("The ship belongs to another player.");
+        return snapshot;
     }
 
-    private void ChangeOperation(GameCommandFactory factory, Guid player, Guid shipId, string operation)
+    internal Ship OwnedShip(Guid player, Guid shipId)
     {
-        var ship = OwnedShip(player, shipId);
+        var ship = ships.Get(shipId);
+        if (ship.OwnerId != player)
+        {
+            throw new UnauthorizedAccessException("The ship belongs to another player.");
+        }
+
+        foreach (var rule in shipRules)
+        {
+            rule.CheckAvailable(ship);
+        }
+
+        return ship;
+    }
+
+    internal static void ExecuteOperation(GameCommandFactory factory, Ship ship, string operation)
+    {
         ship.Properties["Macro"] = $"Macro.{operation}";
         factory(ship.Properties).Execute();
     }

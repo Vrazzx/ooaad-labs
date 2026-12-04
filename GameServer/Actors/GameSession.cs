@@ -4,27 +4,23 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace GameServer.Actors;
 
-public sealed class GameSession : IAsyncDisposable
+public sealed partial class GameSession : IAsyncDisposable
 {
     private readonly Channel<Action> _mailbox = Channel.CreateBounded<Action>(
         new BoundedChannelOptions(64) { SingleReader = true });
     private readonly Game _game;
     private readonly Task _loop;
+    private readonly IServiceProvider _services;
 
     internal GameSession(Game game, AsyncServiceScope scope)
     {
         _game = game;
+        _services = scope.ServiceProvider;
         _loop = RunAsync(scope);
     }
 
     public Task AddShipAsync(ShipDefinition ship, CancellationToken cancellationToken = default) =>
         SendAsync(() => _game.AddShip(ship), cancellationToken);
-
-    public Task AddArmedShipAsync(ShipDefinition ship, TorpedoLoadout loadout, CancellationToken cancellationToken = default) =>
-        SendAsync(() => _game.AddArmedShip(ship, loadout), cancellationToken);
-
-    public Task FireAsync(Guid player, Guid ship, CancellationToken cancellationToken = default) =>
-        SendAsync(() => _game.Fire(player, ship), cancellationToken);
 
     public Task StartAsync(Guid player, Guid ship, string operation, CancellationToken cancellationToken = default) =>
         SendAsync(() => _game.Start(player, ship, operation), cancellationToken);

@@ -1,6 +1,6 @@
 namespace GameServer.Models.Collisions;
 
-public sealed class CollisionTable
+public sealed partial class CollisionTable
 {
     private readonly CollisionTableData _data;
     private readonly int _offsetSize;
