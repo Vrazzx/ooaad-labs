@@ -3,7 +3,7 @@ using GameServer.Models;
 
 namespace GameServer.Commands;
 
-internal sealed class FireCommand(IFiringShip ship, IGameObjectRepository<Torpedo> torpedoes) : ICommand
+internal sealed class FireCommand(IFiringShip ship, TorpedoField torpedoes) : ICommand
 {
     public void Execute()
     {
@@ -17,7 +17,7 @@ internal sealed class FireCommand(IFiringShip ship, IGameObjectRepository<Torped
             (int)Math.Round(speed * Math.Cos(ship.Angle)),
             (int)Math.Round(speed * Math.Sin(ship.Angle)));
         var torpedo = new Torpedo(ship.Id, ship.Location, velocity);
-        torpedoes.Add(torpedo.Id, torpedo);
+        torpedoes.Launch(torpedo);
         ship.SpendTorpedo();
     }
 }

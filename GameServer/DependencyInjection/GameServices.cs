@@ -8,11 +8,16 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace GameServer.DependencyInjection;
 
-public static class GameServices
+public static partial class GameServices
 {
     public static IServiceCollection AddGameServer(this IServiceCollection services)
     {
         services.AddNavigation();
+        AddCommands(services);
+        AddAdapters(services);
+        AddSimulation(services);
+        AddActions(services);
+        AddRules(services);
         services.TryAddScoped(typeof(IGameObjectRepository<>), typeof(GameObjectRepository<>));
         services.TryAddScoped<Game>();
         services.TryAddSingleton<GameSessionFactory>();
@@ -22,4 +27,10 @@ public static class GameServices
             "Adapters.IRotatingObject", (_, _) => properties => new ShipNavigationAdapter(properties));
         return services;
     }
+
+    static partial void AddCommands(IServiceCollection services);
+    static partial void AddAdapters(IServiceCollection services);
+    static partial void AddSimulation(IServiceCollection services);
+    static partial void AddActions(IServiceCollection services);
+    static partial void AddRules(IServiceCollection services);
 }
