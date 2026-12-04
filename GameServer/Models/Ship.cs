@@ -4,8 +4,11 @@ namespace GameServer.Models;
 
 internal sealed class Ship(ShipDefinition definition)
 {
-    public Guid Id => definition.Id;
-    public Guid OwnerId => definition.OwnerId;
+    public ShipDefinition Definition { get; } = definition;
+    public HashSet<string> ActiveOperations { get; } = [];
+
+    public Guid Id => Definition.Id;
+    public Guid OwnerId => Definition.OwnerId;
     public IDictionary<string, object> Properties { get; } = new Dictionary<string, object>
     {
         ["ObjectId"] = definition.Id,

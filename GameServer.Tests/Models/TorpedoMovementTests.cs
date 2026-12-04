@@ -23,7 +23,7 @@ public sealed class TorpedoMovementTests
         var launchedFrom = services.GetRequiredService<IGameObjectRepository<Ship>>().Get(ship.Id);
         var launcher = new TorpedoLauncher(launchedFrom, new TorpedoLoadout(ammunition: 1, torpedoSpeed: 2));
         new FireCommand(launcher,
-            services.GetRequiredService<IGameObjectRepository<Torpedo>>()).Execute();
+            services.GetRequiredService<TorpedoField>()).Execute();
         game.Start(ship.OwnerId, ship.Id, "Rotate");
         var first = game.Advance();
         var second = game.Advance();
