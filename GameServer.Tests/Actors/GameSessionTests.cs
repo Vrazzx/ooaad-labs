@@ -33,5 +33,5 @@ public sealed class GameSessionTests
     }
 
     private static ShipDefinition CreateShip() =>
-        new(Guid.NewGuid(), Guid.NewGuid(), new Vector(0, 0), new Vector(1, 0), default, new Angle(1, 4), 1, 2);
+        new(Guid.NewGuid(), Guid.NewGuid(), new Vector(0, 0), new Vector(1, 0), default, new Angle(1, 4));
 }
