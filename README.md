@@ -9,3 +9,9 @@ dotnet test GameServer.sln --configuration Release
 ```
 
 [Требования курса](https://wiki.pmifi.ru/ru/disciplines/ooaad)
+
+## Игровая сессия
+
+Зарегистрируйте сервисы через `services.AddGameServer()` и создайте сессию через `GameSessionFactory.CreateAsync()`.
+Каждая сессия обрабатывает команды в собственной ограниченной очереди и области DI. Команды `StartAsync` и
+`StopAsync` принимают имя операции `Move` или `Rotate`. Вызов `TickAsync` выполняет шаг активных операций и возвращает снимок игры.
