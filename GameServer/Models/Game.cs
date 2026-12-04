@@ -1,4 +1,5 @@
 using GameServer.Actors;
+using GameServer.Commands;
 using GameServer.Interfaces;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -6,6 +7,7 @@ namespace GameServer.Models;
 
 internal sealed class Game(
     IGameObjectRepository<Ship> ships,
+    IGameObjectRepository<Torpedo> torpedoes,
     ActiveOperations operations,
     [FromKeyedServices("Actions.Start")] GameCommandFactory start,
     [FromKeyedServices("Actions.Stop")] GameCommandFactory stop)
@@ -32,12 +34,18 @@ internal sealed class Game(
     public GameSnapshot Advance()
     {
         operations.Execute();
+        foreach (var torpedo in torpedoes.Objects)
+        {
+            new MoveCommand(torpedo).Execute();
+        }
+
         _tick++;
         return Snapshot();
     }
 
     public GameSnapshot Snapshot() =>
-        new(_tick, ships.Objects.Select(ship => ship.Snapshot()).ToArray());
+        new(_tick, ships.Objects.Select(ship => ship.Snapshot()).ToArray(),
+            torpedoes.Objects.Select(torpedo => torpedo.Snapshot()).ToArray());
 
     private Ship OwnedShip(Guid player, Guid shipId)
     {
