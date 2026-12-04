@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    outputs:
+      coverage: ${{ steps.coverage.outputs.summary }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore
+        run: dotnet restore GameServer.sln
+      - name: Check tracked build files
+        run: test -z "$(git ls-files -ci --exclude-standard)"
+      - name: Build once
+        run: dotnet build GameServer.sln --configuration Release --no-restore
+      - name: Test and collect coverage
+        env:
+          VSTEST_ARTIFACTS_BASE_DIRECTORY: ${{ runner.temp }}
+        run: dotnet test GameServer.sln --configuration Release --no-build --settings coverage.runsettings --collect:"XPlat Code Coverage" --results-directory TestResults
+      - name: Enforce coverage
+        id: coverage
+        run: python3 scripts/check_coverage.py TestResults
+
+  comment:
+    needs: verify
+    if: always() && needs.verify.outputs.coverage != '' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Publish coverage
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.number }}
+          COVERAGE: ${{ needs.verify.outputs.coverage }}
+        run: gh pr comment "$PR" --edit-last --create-if-none --body "$COVERAGE"
