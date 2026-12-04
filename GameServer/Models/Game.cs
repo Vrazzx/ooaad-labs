@@ -14,9 +14,10 @@ internal sealed class Game(
 
     public void AddShip(ShipDefinition definition)
     {
-        if (definition.Location.Dimension != 2 || definition.Velocity.Dimension != 2)
+        if (definition.Location.Dimension != 2 || definition.Velocity.Dimension != 2 ||
+            definition.Ammunition < 0 || definition.TorpedoSpeed <= 0)
         {
-            throw new ArgumentException("Expected 2D coordinates.", nameof(definition));
+            throw new ArgumentException("Expected 2D coordinates, nonnegative ammunition and positive torpedo speed.", nameof(definition));
         }
 
         ships.Add(definition.Id, new Ship(definition));
