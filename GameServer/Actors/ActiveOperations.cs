@@ -14,6 +14,14 @@ public sealed class ActiveOperations : ICommand
         _operations[key] = (node, command);
     }
 
+    internal void Stop(OperationKey key)
+    {
+        if (_operations.Remove(key, out var operation))
+        {
+            _queue.Remove(operation.Node);
+        }
+    }
+
     public void Execute()
     {
         foreach (var key in _queue.ToArray())
