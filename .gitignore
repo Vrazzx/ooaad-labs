@@ -1,0 +1,27 @@
+# Сборка и результаты тестов
+[Bb]in/
+[Oo]bj/
+TestResults/
+coverage-report/
+coverage.cobertura.xml
+
+# Локальные настройки IDE и редакторов
+.idea/
+.vs/
+.vscode/
+*.user
+*.suo
+*.sln.iml
+*.swp
+.DS_Store
+
+# Локальные конфигурации и сертификаты
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+
+# Файлы dotnet --artifacts-path и публикации покрытия
+artifacts/
+coverage.xml
