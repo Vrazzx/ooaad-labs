@@ -20,9 +20,9 @@ public static class GameServices
         services.TryAddScoped<Game>();
         services.TryAddSingleton<GameSessionFactory>();
         services.TryAddKeyedScoped<ObjectAdapterFactory<IMovingObject>>(
-            "Adapters.IMovingObject", (_, _) => properties => new ShipNavigationAdapter(properties));
+            "Adapters.IMovingObject", (_, _) => properties => DictionaryAdapterProxy.Create<IMovingObject>(properties));
         services.TryAddKeyedScoped<ObjectAdapterFactory<IRotatingObject>>(
-            "Adapters.IRotatingObject", (_, _) => properties => new ShipNavigationAdapter(properties));
+            "Adapters.IRotatingObject", (_, _) => properties => DictionaryAdapterProxy.Create<IRotatingObject>(properties));
         return services;
     }
 }
