@@ -6,21 +6,19 @@ namespace GameServer.Adapters;
 internal sealed class PocoPropertySource(object source) : IUObject
 {
     public object GetProperty(string key) =>
-        FindProperty(key, requireSetter: false).GetValue(source)!;
+        FindProperty(key, static property => property.GetMethod, "read").GetValue(source)!;
 
     public void SetProperty(string key, object value) =>
-        FindProperty(key, requireSetter: true).SetValue(source, value);
+        FindProperty(key, static property => property.SetMethod, "write").SetValue(source, value);
 
-    private PropertyInfo FindProperty(string key, bool requireSetter)
+    private PropertyInfo FindProperty(string key, Func<PropertyInfo, MethodInfo?> accessor, string operation)
     {
-        var property = source.GetType().GetProperty(key, BindingFlags.Public | BindingFlags.Instance);
-        var accessor = requireSetter ? property?.SetMethod : property?.GetMethod;
-        if (property is null || accessor is not { IsPublic: true } || property.GetIndexParameters().Length != 0)
+        var type = source.GetType();
+        return type.GetProperty(key, BindingFlags.Public | BindingFlags.Instance) switch
         {
-            var operation = requireSetter ? "write" : "read";
-            throw new InvalidOperationException($"Cannot {operation} property '{key}' on '{source.GetType()}'.");
-        }
-
-        return property;
+            { } property when accessor(property) is { IsPublic: true } && property.GetIndexParameters().Length == 0
+                => property,
+            _ => throw new InvalidOperationException($"Cannot {operation} property '{key}' on '{type}'.")
+        };
     }
 }
