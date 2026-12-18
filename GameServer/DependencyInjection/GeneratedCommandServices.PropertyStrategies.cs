@@ -1,4 +1,5 @@
 using System.Reflection;
+using GameServer.Adapters;
 using GameServer.Interfaces;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -32,6 +33,7 @@ public static partial class GeneratedCommandServices
             _ => throw InvalidStrategy()
         };
 
+        AdapterPropertyTypes.Validate(contract, nameof(name));
         return Properties(contract)
             .Where(property => property.Name == name && property.PropertyType == typeof(TValue))
             .Select(accessor)
