@@ -5,59 +5,55 @@ namespace GameServer.Adapters;
 
 internal sealed class RuleAwarePropertySource(Type contract, object source, IServiceProvider services) : IUObject
 {
-    private readonly PocoPropertySource _poco = new(source);
+    private readonly IUObject _fallback = CreateFallback(source);
 
     public object GetProperty(string key)
     {
         var serviceKey = (contract, key);
-        var rule = services.GetKeyedService<Func<object, object?>>(serviceKey);
-        if (rule is not null)
-        {
-            return rule(source)!;
-        }
+        var read = services.GetKeyedService<Func<object, object?>>(serviceKey)
+            ?? DictionaryGetter(serviceKey)
+            ?? ReadFallback;
+        return read(source)!;
 
-        if (source is IDictionary<string, object> properties &&
-            services.GetKeyedService<AdapterPropertyGetter>(serviceKey) is { } dictionaryRule)
-        {
-            return dictionaryRule(properties)!;
-        }
-
-        return source switch
-        {
-            IUObject gameObject => gameObject.GetProperty(key),
-            IDictionary<string, object> dictionary => dictionary[key],
-            _ => _poco.GetProperty(key)
-        };
+        object ReadFallback(object _) => _fallback.GetProperty(key);
     }
 
     public void SetProperty(string key, object value)
     {
         var serviceKey = (contract, key);
-        var rule = services.GetKeyedService<Action<object, object?>>(serviceKey);
-        if (rule is not null)
-        {
-            rule(source, value);
-            return;
-        }
+        var write = services.GetKeyedService<Action<object, object?>>(serviceKey)
+            ?? DictionarySetter(serviceKey)
+            ?? WriteFallback;
+        write(source, value);
 
-        if (source is IDictionary<string, object> properties &&
-            services.GetKeyedService<AdapterPropertySetter>(serviceKey) is { } dictionaryRule)
-        {
-            dictionaryRule(properties, value);
-            return;
-        }
+        void WriteFallback(object _, object? newValue) => _fallback.SetProperty(key, newValue!);
+    }
 
-        switch (source)
-        {
-            case IUObject gameObject:
-                gameObject.SetProperty(key, value);
-                break;
-            case IDictionary<string, object> dictionary:
-                dictionary[key] = value;
-                break;
-            default:
-                _poco.SetProperty(key, value);
-                break;
-        }
+    private Func<object, object?>? DictionaryGetter((Type Contract, string Key) key) => source switch
+    {
+        IDictionary<string, object> when services.GetKeyedService<AdapterPropertyGetter>(key) is { } rule
+            => input => rule((IDictionary<string, object>)input),
+        _ => null
+    };
+
+    private Action<object, object?>? DictionarySetter((Type Contract, string Key) key) => source switch
+    {
+        IDictionary<string, object> when services.GetKeyedService<AdapterPropertySetter>(key) is { } rule
+            => (input, value) => rule((IDictionary<string, object>)input, value),
+        _ => null
+    };
+
+    private static IUObject CreateFallback(object source) => source switch
+    {
+        IUObject gameObject => gameObject,
+        IDictionary<string, object> dictionary => new DictionaryPropertySource(dictionary),
+        _ => new PocoPropertySource(source)
+    };
+
+    private sealed class DictionaryPropertySource(IDictionary<string, object> properties) : IUObject
+    {
+        public object GetProperty(string key) => properties[key];
+
+        public void SetProperty(string key, object value) => properties[key] = value;
     }
 }

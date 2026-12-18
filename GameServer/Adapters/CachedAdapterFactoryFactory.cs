@@ -4,7 +4,7 @@ namespace GameServer.Adapters;
 
 public sealed class CachedAdapterFactoryFactory(IAdapterFactoryFactory inner) : IAdapterFactoryFactory
 {
-    private readonly Dictionary<Type, Func<object, object>> _factories = [];
+    private readonly Dictionary<Type, FactoryEntry> _factories = [];
     private readonly object _gate = new();
 
     public Func<object, object> GetFactory(Type interfaceType)
@@ -12,14 +12,16 @@ public sealed class CachedAdapterFactoryFactory(IAdapterFactoryFactory inner) : 
         ArgumentNullException.ThrowIfNull(interfaceType);
         lock (_gate)
         {
-            if (_factories.TryGetValue(interfaceType, out var factory))
-            {
-                return factory;
-            }
-
-            factory = inner.GetFactory(interfaceType);
-            _factories.Add(interfaceType, factory);
-            return factory;
+            return (_factories.GetValueOrDefault(interfaceType) ?? CreateEntry(interfaceType)).Factory;
         }
     }
+
+    private FactoryEntry CreateEntry(Type interfaceType)
+    {
+        var entry = new FactoryEntry(inner.GetFactory(interfaceType));
+        _factories.Add(interfaceType, entry);
+        return entry;
+    }
+
+    private sealed record FactoryEntry(Func<object, object> Factory);
 }
