@@ -68,6 +68,59 @@ public sealed class PropertyResolvingAdapterTests
         Assert.Equal(new Vector(2, 4), source.Location);
     }
 
+    [Fact]
+    public void ARegisteredGetterReturningNullDoesNotUseTheDictionaryRule()
+    {
+        var key = (typeof(IMovingObject), nameof(IMovingObject.Velocity));
+        var calls = new List<string>();
+        using var provider = new ServiceCollection()
+            .AddKeyedSingleton<Func<object, object?>>(key, _ =>
+            {
+                calls.Add("object rule");
+                return null;
+            })
+            .AddKeyedSingleton<AdapterPropertyGetter>(key, _ =>
+            {
+                calls.Add("dictionary rule");
+                return new Vector(2, 3);
+            })
+            .BuildServiceProvider();
+        var factory = new PropertyResolvingAdapterFactoryFactory(new AdapterFactoryFactory(), provider);
+        var source = new DualSource { [key.Item2] = new Vector(1, 2) };
+        var adapter = (IMovingObject)factory.GetFactory(typeof(IMovingObject))(source);
+
+        Assert.Null(adapter.Velocity);
+        Assert.Equal(["object rule"], calls);
+    }
+
+    [Fact]
+    public void DictionaryRulesTakePriorityOverUObjectFallback()
+    {
+        using var provider = new ServiceCollection()
+            .AddAdapterPropertyGetter<IMovingObject, Vector>(nameof(IMovingObject.Velocity),
+                (_, source) => (Vector)source["Heading"])
+            .BuildServiceProvider();
+        var factory = new PropertyResolvingAdapterFactoryFactory(new AdapterFactoryFactory(), provider);
+        var source = new DualSource { ["Heading"] = new Vector(1, 2) };
+        source.SetProperty(nameof(IMovingObject.Velocity), new Vector(3, 4));
+        source.SetProperty(nameof(IMovingObject.Location), new Vector(5, 6));
+        var adapter = (IMovingObject)factory.GetFactory(typeof(IMovingObject))(source);
+
+        Assert.Equal(new Vector(1, 2), adapter.Velocity);
+        Assert.Equal(new Vector(5, 6), adapter.Location);
+        adapter.Location = new Vector(7, 8);
+        Assert.Equal(new Vector(7, 8), source.GetProperty(nameof(IMovingObject.Location)));
+        Assert.False(source.ContainsKey(nameof(IMovingObject.Location)));
+    }
+
+    private sealed class DualSource : Dictionary<string, object>, IUObject
+    {
+        private readonly GameObject _gameObject = new();
+
+        public object GetProperty(string key) => _gameObject.GetProperty(key);
+        public void SetProperty(string key, object value) => _gameObject.SetProperty(key, value);
+    }
+
     private sealed class MovingData
     {
         public Vector Location { get; set; } = new(0, 0);
