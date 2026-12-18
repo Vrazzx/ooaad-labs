@@ -9,7 +9,7 @@ public static partial class GeneratedCommandServices
         where TContract : class
     {
         ArgumentNullException.ThrowIfNull(read);
-        ValidateProperty<TContract, TValue>(property, isGetter: true);
+        RequireAccessor<TContract, TValue>(property, static member => member.GetMethod);
         return services.AddKeyedScoped<Func<object, object?>>((typeof(TContract), property),
             (scope, _) => source => read(scope, source));
     }
@@ -19,7 +19,7 @@ public static partial class GeneratedCommandServices
         where TContract : class
     {
         ArgumentNullException.ThrowIfNull(write);
-        ValidateProperty<TContract, TValue>(property, isGetter: false);
+        RequireAccessor<TContract, TValue>(property, static member => member.SetMethod);
         return services.AddKeyedScoped<Action<object, object?>>((typeof(TContract), property),
             (scope, _) => (source, value) => write(scope, source, (TValue)value!));
     }
