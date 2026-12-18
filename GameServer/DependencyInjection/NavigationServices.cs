@@ -17,6 +17,7 @@ public static class NavigationServices
         new RegisterIoCDependencySendCommand(services).Execute();
         new RegisterDependencyCommandInjectableCommand(services).Execute();
         new RegisterIoCDependencyActionsStart(services).Execute();
+        new RegisterIoCDependencyActionsStop(services).Execute();
         return services;
     }
 }
