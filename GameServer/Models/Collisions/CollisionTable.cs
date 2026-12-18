@@ -35,20 +35,21 @@ public sealed partial class CollisionTable
         var secondVelocity = Velocity(second);
         var x = (long)second.From.X - first.From.X;
         var y = (long)second.From.Y - first.From.Y;
-        if (Math.Abs(x) > _data.Range || Math.Abs(y) > _data.Range)
-        {
-            return false;
-        }
+        return Math.Abs(x) <= _data.Range && Math.Abs(y) <= _data.Range
+            && IsMarked(first.Shape, second.Shape, (int)x, (int)y,
+                secondVelocity.X - firstVelocity.X, secondVelocity.Y - firstVelocity.Y);
+    }
 
-        var index = Index(first.Shape, second.Shape, (int)x, (int)y,
-            secondVelocity.X - firstVelocity.X, secondVelocity.Y - firstVelocity.Y);
+    private bool IsMarked(int first, int second, int x, int y, int vx, int vy)
+    {
+        var index = Index(first, second, x, y, vx, vy);
         return (_data.Classifications[index / 8] & (1 << (index % 8))) != 0;
     }
 
-    internal void Mark(int first, int second, int x, int y, int vx, int vy)
+    internal void Mark(int first, int second, int x, int y, int vx, int vy, bool collides)
     {
         var index = Index(first, second, x, y, vx, vy);
-        _data.Classifications[index / 8] |= (byte)(1 << (index % 8));
+        _data.Classifications[index / 8] |= (byte)(Convert.ToInt32(collides) << (index % 8));
     }
 
     internal static int StorageSize(int shapeCount, int range, int maximumStep)
