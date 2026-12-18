@@ -37,18 +37,13 @@ internal sealed class GameCollisions(CollisionTable table) : IGameShipRule, ITor
     public IReadOnlyList<CollisionEvent> Detect(IReadOnlyList<ObjectPath> paths)
     {
         var motions = paths.Select(path => path.Motion).ToArray();
-        var collisions = new List<CollisionEvent>();
-        foreach (var (first, second) in _sweep.Candidates(motions))
-        {
-            var a = paths[first];
-            var b = paths[second];
-            if (a.Id != b.Source && b.Id != a.Source && table.Collides(a.Motion, b.Motion))
-            {
-                collisions.Add(new CollisionEvent(a.Id, b.Id));
-            }
-        }
-
-        return collisions.AsReadOnly();
+        return _sweep.Candidates(motions)
+            .Select(pair => (First: paths[pair.First], Second: paths[pair.Second]))
+            .Where(pair => pair.First.Id != pair.Second.Source && pair.Second.Id != pair.First.Source)
+            .Where(pair => table.Collides(pair.First.Motion, pair.Second.Motion))
+            .Select(pair => new CollisionEvent(pair.First.Id, pair.Second.Id))
+            .ToList()
+            .AsReadOnly();
     }
 
     private interface IShipAvailability
