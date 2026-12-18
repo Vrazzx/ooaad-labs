@@ -27,4 +27,20 @@ public sealed class CollisionTablePersistenceTests
         using var file = new MemoryStream("null"u8.ToArray());
         Assert.Throws<InvalidDataException>(() => CollisionTable.Load(file));
     }
+
+    [Theory]
+    [InlineData(0, 0, "AAA=")]
+    [InlineData(17, 1, "AAA=")]
+    [InlineData(0, 129, "AAA=")]
+    [InlineData(0, 1, "AA==")]
+    public void RejectsInvalidPersistedDimensions(int maximumStep, int range, string classifications)
+    {
+        var json = $$"""
+            {"MaximumStep":{{maximumStep}},"Range":{{range}},"Shapes":[{}],"Classifications":"{{classifications}}"}
+            """;
+        using var file = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json));
+
+        var error = Assert.Throws<InvalidDataException>(() => CollisionTable.Load(file));
+        Assert.Equal("Invalid collision table dimensions.", error.Message);
+    }
 }
