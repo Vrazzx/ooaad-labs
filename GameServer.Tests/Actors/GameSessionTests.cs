@@ -32,6 +32,25 @@ public sealed class GameSessionTests
         Assert.Empty((await otherGame.ReadAsync(token)).Ships);
     }
 
+    [Fact]
+    public async Task InvalidCoordinatesDoNotRegisterTheShip()
+    {
+        using var services = new ServiceCollection().AddGameServer()
+            .BuildServiceProvider(validateScopes: true);
+        await using var game = await services.GetRequiredService<GameSessionFactory>().CreateAsync();
+        var ship = CreateShip();
+        var token = TestContext.Current.CancellationToken;
+
+        await Assert.ThrowsAsync<ArgumentException>("definition",
+            () => game.AddShipAsync(ship with { Location = new Vector(1) }, token));
+        await Assert.ThrowsAsync<ArgumentException>("definition",
+            () => game.AddShipAsync(ship with { Velocity = new Vector(1, 2, 3) }, token));
+        Assert.Empty((await game.ReadAsync(token)).Ships);
+
+        await game.AddShipAsync(ship, token);
+        Assert.Equal(ship.Id, Assert.Single((await game.ReadAsync(token)).Ships).Id);
+    }
+
     private static ShipDefinition CreateShip() =>
         new(Guid.NewGuid(), Guid.NewGuid(), new Vector(0, 0), new Vector(1, 0), default, new Angle(1, 4));
 }
