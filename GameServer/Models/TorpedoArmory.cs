@@ -5,7 +5,7 @@ namespace GameServer.Models;
 
 internal sealed class TorpedoArmory(TorpedoField field, IEnumerable<ITorpedoLoadoutRule> rules) : IGameSnapshotContributor
 {
-    private readonly Dictionary<Guid, TorpedoLauncher> _launchers = [];
+    private readonly Dictionary<Guid, ITorpedoLauncher> _launchers = [];
 
     public void Validate(TorpedoLoadout loadout)
     {
@@ -19,21 +19,26 @@ internal sealed class TorpedoArmory(TorpedoField field, IEnumerable<ITorpedoLoad
     public void Mount(Ship ship, TorpedoLoadout loadout) =>
         _launchers.Add(ship.Id, new TorpedoLauncher(ship, loadout));
 
-    public void Fire(Ship ship)
-    {
-        if (!_launchers.TryGetValue(ship.Id, out var launcher))
-        {
-            throw new InvalidOperationException("The ship has no torpedo launcher.");
-        }
+    public void Fire(Ship ship) => new FireCommand(LauncherFor(ship.Id), field).Execute();
 
-        new FireCommand(launcher, field).Execute();
-    }
+    private ITorpedoLauncher LauncherFor(Guid shipId) =>
+        _launchers.GetValueOrDefault(shipId, UnarmedShip.Instance);
 
     public GameSnapshot Contribute(GameSnapshot snapshot) => snapshot with
     {
         Ships = snapshot.Ships.Select(ship => ship with
         {
-            Ammunition = _launchers.GetValueOrDefault(ship.Id)?.Ammunition ?? 0
+            Ammunition = LauncherFor(ship.Id).Ammunition
         }).ToArray()
     };
+
+    private sealed class UnarmedShip : ITorpedoLauncher
+    {
+        public static UnarmedShip Instance { get; } = new();
+
+        public int Ammunition => 0;
+
+        public void Fire(TorpedoField field) =>
+            throw new InvalidOperationException("The ship has no torpedo launcher.");
+    }
 }

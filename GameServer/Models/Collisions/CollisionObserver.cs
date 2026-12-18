@@ -29,10 +29,10 @@ internal sealed class CollisionObserver(
         _lastCollisions = collisions.Detect(paths);
 
         var spent = new HashSet<Guid>();
-        foreach (var (first, second) in _lastCollisions)
+        foreach (var (torpedo, target) in TorpedoHits(_lastCollisions))
         {
-            ApplyHit(first, second, spent);
-            ApplyHit(second, first, spent);
+            ApplyHit(target);
+            spent.Add(torpedo);
         }
 
         foreach (var id in spent)
@@ -47,18 +47,26 @@ internal sealed class CollisionObserver(
         Ships = snapshot.Ships.Select(ship => ship with { IsDisabled = collisions.IsDisabled(ship.Id) }).ToArray()
     };
 
-    private void ApplyHit(Guid torpedo, Guid target, HashSet<Guid> spent)
-    {
-        if (torpedoes.Contains(torpedo) && _ships.TryGetValue(target, out var entry))
-        {
-            collisions.Disable(entry.Ship);
-            foreach (var operation in entry.Ship.ActiveOperations)
-            {
-                Game.ExecuteOperation(stop, entry.Ship, operation);
-            }
+    private IEnumerable<(Guid Torpedo, Ship Target)> TorpedoHits(IEnumerable<CollisionEvent> events) =>
+        events.SelectMany(BothDirections)
+            .Where(pair => torpedoes.Contains(pair.First))
+            .Select(pair => (Torpedo: pair.First, Target: _ships.GetValueOrDefault(pair.Second).Ship))
+            .Where(hit => hit.Target is not null);
 
-            entry.Ship.ActiveOperations.Clear();
-            spent.Add(torpedo);
+    private static IEnumerable<CollisionEvent> BothDirections(CollisionEvent collision)
+    {
+        yield return collision;
+        yield return new CollisionEvent(collision.Second, collision.First);
+    }
+
+    private void ApplyHit(Ship target)
+    {
+        collisions.Disable(target);
+        foreach (var operation in target.ActiveOperations)
+        {
+            Game.ExecuteOperation(stop, target, operation);
         }
+
+        target.ActiveOperations.Clear();
     }
 }
