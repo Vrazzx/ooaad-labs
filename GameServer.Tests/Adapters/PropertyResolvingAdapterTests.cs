@@ -1,0 +1,76 @@
+using GameServer.Adapters;
+using GameServer.DependencyInjection;
+using GameServer.Interfaces;
+using GameServer.Models;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace GameServer.Tests.Adapters;
+
+public sealed class PropertyResolvingAdapterTests
+{
+    [Fact]
+    public void ExplicitRulesOverrideTheSourceForReadsAndWrites()
+    {
+        using var provider = new ServiceCollection()
+            .AddObjectAdapterPropertyGetter<IMovingObject, Vector>(nameof(IMovingObject.Velocity),
+                (_, source) => (Vector)((IUObject)source).GetProperty("Heading"))
+            .AddObjectAdapterPropertySetter<IMovingObject, Vector>(nameof(IMovingObject.Location),
+                (_, source, value) => ((IUObject)source).SetProperty("Destination", value))
+            .BuildServiceProvider(validateScopes: true);
+        using var scope = provider.CreateScope();
+        var factory = new PropertyResolvingAdapterFactoryFactory(new AdapterFactoryFactory(), scope.ServiceProvider);
+        var source = new GameObject();
+        source.SetProperty("Heading", new Vector(2, 3));
+        source.SetProperty(nameof(IMovingObject.Location), new Vector(0, 0));
+        var adapter = (IMovingObject)factory.GetFactory(typeof(IMovingObject))(source);
+
+        adapter.Location = adapter.Velocity;
+
+        Assert.Equal(new Vector(2, 3), source.GetProperty("Destination"));
+        Assert.Equal(new Vector(0, 0), adapter.Location);
+    }
+
+    [Fact]
+    public void HonorsExistingDictionaryRulesAndUsesDictionaryFallback()
+    {
+        using var provider = new ServiceCollection()
+            .AddAdapterPropertyGetter<IMovingObject, Vector>(nameof(IMovingObject.Velocity),
+                (_, source) => (Vector)source["Heading"])
+            .AddAdapterPropertySetter<IMovingObject, Vector>(nameof(IMovingObject.Location),
+                (_, source, value) => source["Destination"] = value)
+            .BuildServiceProvider(validateScopes: true);
+        using var scope = provider.CreateScope();
+        var factory = new PropertyResolvingAdapterFactoryFactory(new AdapterFactoryFactory(), scope.ServiceProvider);
+        var source = new Dictionary<string, object>
+        {
+            ["Heading"] = new Vector(1, 2),
+            [nameof(IMovingObject.Location)] = new Vector(0, 0)
+        };
+        var adapter = (IMovingObject)factory.GetFactory(typeof(IMovingObject))(source);
+
+        adapter.Location = adapter.Velocity;
+
+        Assert.Equal(new Vector(1, 2), source["Destination"]);
+        Assert.Equal(new Vector(0, 0), adapter.Location);
+    }
+
+    [Fact]
+    public void FallsBackToAnOrdinaryObjectsProperties()
+    {
+        using var provider = new ServiceCollection().BuildServiceProvider();
+        var factory = new PropertyResolvingAdapterFactoryFactory(new AdapterFactoryFactory(), provider);
+        var source = new MovingData();
+        var adapter = (IMovingObject)factory.GetFactory(typeof(IMovingObject))(source);
+
+        adapter.Location = adapter.Velocity;
+
+        Assert.Equal(new Vector(2, 4), source.Location);
+    }
+
+    private sealed class MovingData
+    {
+        public Vector Location { get; set; } = new(0, 0);
+        public Vector Velocity { get; } = new(2, 4);
+    }
+}
