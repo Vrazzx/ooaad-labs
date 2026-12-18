@@ -11,24 +11,52 @@ public static partial class GeneratedCommandServices
 {
     public static IServiceCollection AddGeneratedGameCommands(this IServiceCollection services, params Assembly[] assemblies)
     {
-        var registrations = assemblies.Distinct().SelectMany(assembly => assembly.GetExportedTypes())
+        var existing = services.OfType<GeneratedCommandRegistration>().ToArray();
+        var constructors = assemblies.Distinct().SelectMany(assembly => assembly.GetExportedTypes())
             .Where(IsCommand)
+            .Distinct()
+            .Except(existing.Select(entry => entry.Command))
             .SelectMany(command => command.GetConstructors().Where(IsAdapterConstructor))
-            .GroupBy(constructor => constructor.DeclaringType!.Name, StringComparer.Ordinal);
+            .GroupBy(constructor => constructor.DeclaringType!)
+            .Select(SelectConstructor)
+            .ToArray();
 
+        var commands = existing.Select(entry => entry.Command)
+            .Concat(constructors.Select(constructor => constructor.DeclaringType!)).ToArray();
+        var aliases = GeneratedCommandRegistration.ResolveAliases(commands);
         var register = typeof(GeneratedCommandServices).GetMethod(nameof(Register), BindingFlags.Static | BindingFlags.NonPublic)!;
-        foreach (var group in registrations)
+        foreach (var constructor in constructors)
         {
-            var useShortKey = group.Select(constructor => constructor.DeclaringType).Distinct().Count() == 1;
-            foreach (var constructors in group.GroupBy(constructor => constructor.DeclaringType))
-            {
-                var constructor = constructors.Single();
-                var contract = constructor.GetParameters()[0].ParameterType;
-                register.MakeGenericMethod(contract).Invoke(null, [services, constructor, useShortKey]);
-            }
+            var contract = constructor.GetParameters()[0].ParameterType;
+            register.MakeGenericMethod(contract).Invoke(null, [services, constructor]);
+        }
+
+        foreach (var entry in existing.Where(entry => !aliases.Contains(entry.Command)))
+        {
+            services.Remove(entry.Alias);
+        }
+
+        aliases.ExceptWith(existing.Select(entry => entry.Command));
+        foreach (var entry in services.OfType<GeneratedCommandRegistration>()
+                     .Where(entry => aliases.Contains(entry.Command)).ToArray())
+        {
+            services.Add(entry.Alias);
         }
 
         return services;
+    }
+
+    private static ConstructorInfo SelectConstructor(IGrouping<Type, ConstructorInfo> candidates)
+    {
+        var constructors = candidates.ToArray();
+        var signatures = constructors.Select(constructor => constructor.GetParameters()[0].ParameterType.FullName)
+            .Order(StringComparer.Ordinal);
+        return constructors switch
+        {
+            [var constructor] => constructor,
+            _ => throw new InvalidOperationException(
+                $"Ambiguous constructors for '{candidates.Key.FullName}': {string.Join(", ", signatures)}.")
+        };
     }
 
     private static bool IsCommand(Type type) =>
@@ -49,7 +77,7 @@ public static partial class GeneratedCommandServices
     private static IEnumerable<PropertyInfo> Properties(Type contract) =>
         contract.GetInterfaces().Prepend(contract).SelectMany(type => type.GetProperties());
 
-    private static void Register<TContract>(IServiceCollection services, ConstructorInfo constructor, bool useShortKey)
+    private static void Register<TContract>(IServiceCollection services, ConstructorInfo constructor)
         where TContract : class
     {
         var contract = typeof(TContract);
@@ -65,17 +93,7 @@ public static partial class GeneratedCommandServices
             $"Adapters.{contract.FullName!.Replace('.', '_')}Adapter",
             (scope, _) => scope.GetRequiredKeyedService<ObjectAdapterFactory<TContract>>(adapterKey));
 
-        var fullKey = $"Commands.{command.FullName!.Replace('.', '_')}";
-        var shortKeys = Enumerable.Repeat(command, 1)
-            .Where(_ => useShortKey)
-            .Select(type => $"Commands.{type.Name[..^"Command".Length]}");
-        foreach (var key in shortKeys.Prepend(fullKey))
-        {
-            RegisterCommand(key);
-        }
-
-        void RegisterCommand(string key) =>
-            services.AddKeyedScoped<GameCommandFactory>(key, (scope, _) =>
-                properties => createCommand(scope.GetRequiredKeyedService<ObjectAdapterFactory<TContract>>(adapterKey)(properties)));
+        services.Add(new GeneratedCommandRegistration(command, scope =>
+            properties => createCommand(scope.GetRequiredKeyedService<ObjectAdapterFactory<TContract>>(adapterKey)(properties))));
     }
 }
