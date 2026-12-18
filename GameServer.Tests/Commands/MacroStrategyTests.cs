@@ -30,25 +30,41 @@ public sealed class MacroStrategyTests
         Assert.Equal(empty ? [] : new[] { 1, 2 }, calls);
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(2)]
-    public void MissingSpecificationStepOrMacroFactoryFails(int missing)
+    [Fact]
+    public void MissingSpecificationFails()
     {
         var services = new ServiceCollection();
-        if (missing != 0)
-        {
-            services.AddKeyedSingleton<IReadOnlyList<string>>("Specs.Test", ["Step"]);
-        }
-        if (missing != 1)
-        {
-            services.AddKeyedScoped<GameCommandFactory>("Step", (_, _) => _ => new ActionCommand(() => { }));
-        }
-        if (missing != 2)
-        {
-            new RegisterIoCDependencyMacroCommand(services).Execute();
-        }
+        RegisterStep(services);
+        new RegisterIoCDependencyMacroCommand(services).Execute();
+
+        AssertResolutionFails(services);
+    }
+
+    [Fact]
+    public void MissingStepFails()
+    {
+        var services = new ServiceCollection();
+        services.AddKeyedSingleton<IReadOnlyList<string>>("Specs.Test", ["Step"]);
+        new RegisterIoCDependencyMacroCommand(services).Execute();
+
+        AssertResolutionFails(services);
+    }
+
+    [Fact]
+    public void MissingMacroFactoryFails()
+    {
+        var services = new ServiceCollection();
+        services.AddKeyedSingleton<IReadOnlyList<string>>("Specs.Test", ["Step"]);
+        RegisterStep(services);
+
+        AssertResolutionFails(services);
+    }
+
+    private static void RegisterStep(IServiceCollection services) =>
+        services.AddKeyedScoped<GameCommandFactory>("Step", (_, _) => _ => new ActionCommand(() => { }));
+
+    private static void AssertResolutionFails(IServiceCollection services)
+    {
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
         var strategy = new CreateMacroCommandStrategy(scope.ServiceProvider, "Specs.Test");

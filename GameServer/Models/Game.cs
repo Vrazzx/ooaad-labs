@@ -18,10 +18,9 @@ internal sealed class Game(
 
     public void AddShip(ShipDefinition definition)
     {
-        if (definition.Location.Dimension != 2 || definition.Velocity.Dimension != 2)
-        {
-            throw new ArgumentException("Expected 2D coordinates.", nameof(definition));
-        }
+        const string message = "Expected 2D coordinates.";
+        definition.Location.RequireDimension(2, nameof(definition), message);
+        definition.Velocity.RequireDimension(2, nameof(definition), message);
 
         foreach (var rule in shipRules)
         {
@@ -80,12 +79,7 @@ internal sealed class Game(
 
     internal Ship OwnedShip(Guid player, Guid shipId)
     {
-        var ship = ships.Get(shipId);
-        if (ship.OwnerId != player)
-        {
-            throw new UnauthorizedAccessException("The ship belongs to another player.");
-        }
-
+        var ship = ships.Get(shipId).ForOwner(player);
         foreach (var rule in shipRules)
         {
             rule.CheckAvailable(ship);

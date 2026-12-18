@@ -21,5 +21,11 @@ internal sealed class Ship(ShipDefinition definition)
     public Vector Location => (Vector)Properties[nameof(IMovingObject.Location)];
     public Angle Angle => (Angle)Properties[nameof(IRotatingObject.Angle)];
 
+    public Ship ForOwner(Guid player) => OwnerId switch
+    {
+        var owner when owner == player => this,
+        _ => throw new UnauthorizedAccessException("The ship belongs to another player.")
+    };
+
     public ShipSnapshot Snapshot() => new(Id, Location, Angle);
 }
