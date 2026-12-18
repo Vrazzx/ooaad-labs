@@ -57,4 +57,48 @@ public sealed class AdapterPropertyStrategyTests
 
     private static Vector ReadVelocity(IServiceProvider services, IDictionary<string, object> properties) =>
         new((int)properties["Speed"], 0);
+
+    [Fact]
+    public void RejectsConflictingInheritedTypesBeforeRegisteringAnyStrategy()
+    {
+        var services = new ServiceCollection();
+        var error = Assert.Throws<ArgumentException>(() =>
+            services.AddAdapterPropertyGetter<IConflict, int>("Value", (_, _) => 1));
+        Assert.Contains(nameof(IConflict), error.Message);
+        Assert.Contains("Value", error.Message);
+        Assert.Contains("System.Int32", error.Message);
+        Assert.Contains("System.String", error.Message);
+        Assert.Throws<ArgumentException>(() =>
+            services.AddAdapterPropertyGetter<IReversed, string>("Value", (_, _) => "other"));
+        Assert.Throws<ArgumentException>(() =>
+            services.AddAdapterPropertySetter<IMixed, int>("Value", (_, _, _) => { }));
+        Assert.Throws<ArgumentException>(() =>
+            services.AddAdapterPropertyGetter<IMixed, string>("Value", (_, _) => "other"));
+        Assert.Empty(services);
+    }
+
+    [Fact]
+    public void CompatibleInheritedAccessorsShareOneProperty()
+    {
+        using var provider = new ServiceCollection()
+            .AddAdapterPropertyGetter<ICombined, int>("Value", (_, data) => (int)data["Stored"])
+            .AddAdapterPropertySetter<ICombined, int>("Value", (_, data, value) => data["Stored"] = value)
+            .BuildServiceProvider(validateScopes: true);
+        using var scope = provider.CreateScope();
+        var data = new Dictionary<string, object>();
+        var adapter = GameServer.Adapters.DictionaryAdapterProxy.Create<ICombined>(data, scope.ServiceProvider);
+
+        ((IWriteInt)adapter).Value = 42;
+
+        Assert.Equal(42, ((IReadInt)adapter).Value);
+        Assert.Equal(42, data["Stored"]);
+    }
+
+    public interface IReadInt { int Value { get; } }
+    public interface IWriteInt { int Value { set; } }
+    public interface IReadString { string Value { get; } }
+    public interface IConflict : IReadInt, IReadString;
+    public interface IReversed : IReadString, IReadInt;
+    public interface IMixed : IWriteInt, IReadString;
+    public interface ICombined : IReadInt, IWriteInt;
 }
