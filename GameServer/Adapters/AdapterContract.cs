@@ -15,6 +15,16 @@ internal static class AdapterContract
         };
     }
 
+    internal static IEnumerable<Type> InterfaceHierarchy(Type contract)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+        return contract switch
+        {
+            { IsInterface: true } => contract.GetInterfaces().Prepend(contract),
+            _ => throw new ArgumentException("Expected an interface.", nameof(contract))
+        };
+    }
+
     internal static bool IsInstancePropertyAccessor(MethodInfo method) =>
         !method.IsStatic && method.IsSpecialName &&
         (method.Name.StartsWith("get_", StringComparison.Ordinal) ||
