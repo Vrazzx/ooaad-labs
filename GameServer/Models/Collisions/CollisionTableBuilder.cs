@@ -4,12 +4,7 @@ public static class CollisionTableBuilder
 {
     public static CollisionTable Build(IReadOnlyList<IReadOnlyList<GridCell>> shapes, int maximumStep)
     {
-        if (maximumStep is < 0 or > 16 || shapes.Count == 0 ||
-            shapes.Any(shape => shape.Count == 0 || shape.Any(cell =>
-                Math.Abs((long)cell.X) > 32 || Math.Abs((long)cell.Y) > 32)))
-        {
-            throw new ArgumentException("Expected occupied grid cells within 32 units and steps up to 16.");
-        }
+        shapes = CollisionProfile.BuildShapes(shapes, maximumStep);
 
         var bounds = shapes.Select(shape => new ShapeBounds(
             shape.Min(cell => cell.X), shape.Min(cell => cell.Y),
@@ -19,7 +14,7 @@ public static class CollisionTableBuilder
         var delta = 2 * maximumStep;
         var range = 2 * extent + delta + 1;
         var table = new CollisionTable(new CollisionTableData(maximumStep, range, bounds,
-            new byte[CollisionTable.StorageSize(shapes.Count, range, maximumStep)]));
+            new byte[CollisionProfile.StorageSize(shapes.Count, range, maximumStep)]));
 
         for (var first = 0; first < shapes.Count; first++)
         for (var second = 0; second < shapes.Count; second++)
