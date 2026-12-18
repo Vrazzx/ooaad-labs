@@ -24,6 +24,27 @@ public sealed class CachedAdapterFactoryFactoryTests
         Assert.NotSame(factories[0], cache.GetFactory(typeof(IRotatingObject)));
     }
 
+    [Fact]
+    public void RetriesAfterTheInnerFactoryFails()
+    {
+        Func<object, object> factory = source => source;
+        var attempts = new Queue<Func<Func<object, object>>>([
+            () => throw new InvalidOperationException("Factory temporarily unavailable."),
+            () => factory
+        ]);
+        var cache = new CachedAdapterFactoryFactory(new StubFactory(() => attempts.Dequeue()()));
+
+        Assert.Throws<InvalidOperationException>(() => cache.GetFactory(typeof(IMovingObject)));
+        Assert.Same(factory, cache.GetFactory(typeof(IMovingObject)));
+        Assert.Same(factory, cache.GetFactory(typeof(IMovingObject)));
+        Assert.Empty(attempts);
+    }
+
+    private sealed class StubFactory(Func<Func<object, object>> create) : IAdapterFactoryFactory
+    {
+        public Func<object, object> GetFactory(Type interfaceType) => create();
+    }
+
     private sealed class CountingFactory : IAdapterFactoryFactory
     {
         private int _calls;
