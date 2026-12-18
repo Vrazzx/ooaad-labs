@@ -5,19 +5,16 @@ namespace GameServer.Models.Collisions;
 internal sealed class GameCollisions(CollisionTable table) : IGameShipRule, ITorpedoLoadoutRule
 {
     private readonly CollisionSweep _sweep = new(table);
-    private readonly HashSet<Guid> _disabled = [];
+    private readonly Dictionary<Guid, IShipAvailability> _availability = [];
 
-    public bool IsDisabled(Guid ship) => _disabled.Contains(ship);
+    public bool IsDisabled(Guid ship) => AvailabilityOf(ship).IsDisabled;
 
-    public void Disable(Ship ship) => _disabled.Add(ship.Id);
+    public void Disable(Ship ship) => _availability[ship.Id] = DisabledShip.Instance;
 
-    public void CheckAvailable(Ship ship)
-    {
-        if (IsDisabled(ship.Id))
-        {
-            throw new InvalidOperationException("The ship is disabled.");
-        }
-    }
+    public void CheckAvailable(Ship ship) => AvailabilityOf(ship.Id).CheckAvailable();
+
+    private IShipAvailability AvailabilityOf(Guid ship) =>
+        _availability.GetValueOrDefault(ship, ActiveShip.Instance);
 
     public void Validate(ShipDefinition ship)
     {
@@ -52,5 +49,29 @@ internal sealed class GameCollisions(CollisionTable table) : IGameShipRule, ITor
         }
 
         return collisions.AsReadOnly();
+    }
+
+    private interface IShipAvailability
+    {
+        bool IsDisabled { get; }
+        void CheckAvailable();
+    }
+
+    private sealed class ActiveShip : IShipAvailability
+    {
+        public static ActiveShip Instance { get; } = new();
+
+        public bool IsDisabled => false;
+
+        public void CheckAvailable() { }
+    }
+
+    private sealed class DisabledShip : IShipAvailability
+    {
+        public static DisabledShip Instance { get; } = new();
+
+        public bool IsDisabled => true;
+
+        public void CheckAvailable() => throw new InvalidOperationException("The ship is disabled.");
     }
 }
