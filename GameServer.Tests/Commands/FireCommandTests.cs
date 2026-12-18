@@ -23,8 +23,27 @@ public sealed class FireCommandTests
         Assert.Equal(new Vector(0, 3), torpedo.Velocity);
         Assert.Equal(0, launcher.Ammunition);
 
-        Assert.Throws<InvalidOperationException>(command.Execute);
+        Assert.Equal("The ship has no torpedoes left.",
+            Assert.Throws<InvalidOperationException>(command.Execute).Message);
         Assert.Single(torpedoes.Objects);
+    }
+
+    [Fact]
+    public void MissingAndEmptyLaunchersFailWithoutLaunching()
+    {
+        var ship = new Ship(new ShipDefinition(
+            Guid.NewGuid(), Guid.NewGuid(), new Vector(0, 0), new Vector(0, 0), default, default));
+        var torpedoes = new TorpedoField();
+        var armory = new TorpedoArmory(torpedoes, []);
+
+        Assert.Equal("The ship has no torpedo launcher.",
+            Assert.Throws<InvalidOperationException>(() => armory.Fire(ship)).Message);
+
+        armory.Mount(ship, new TorpedoLoadout(ammunition: 0, torpedoSpeed: 3));
+
+        Assert.Equal("The ship has no torpedoes left.",
+            Assert.Throws<InvalidOperationException>(() => armory.Fire(ship)).Message);
+        Assert.Empty(torpedoes.Objects);
     }
 
     [Theory]

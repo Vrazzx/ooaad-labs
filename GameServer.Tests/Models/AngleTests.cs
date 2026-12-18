@@ -33,8 +33,22 @@ public sealed class AngleTests
     }
 
     [Theory]
+    [InlineData(int.MinValue)]
+    [InlineData(-8)]
     [InlineData(0)]
     [InlineData(7)]
+    [InlineData(3601)]
     public void RejectsUnsupportedDenominators(int denominator) =>
-        Assert.Throws<ArgumentOutOfRangeException>(() => new Angle(1, denominator));
+        Assert.Throws<ArgumentOutOfRangeException>(nameof(denominator), () => new Angle(1, denominator));
+
+    [Fact]
+    public void ConvertsEverySupportedSubdivisionToWholeUnits()
+    {
+        foreach (var denominator in Enumerable.Range(1, Angle.Denominator)
+                     .Where(value => Angle.Denominator % value == 0))
+        {
+            Assert.Equal(Angle.Denominator / denominator % Angle.Denominator,
+                new Angle(1, denominator).Units);
+        }
+    }
 }
