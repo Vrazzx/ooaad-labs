@@ -1,0 +1,73 @@
+using GameServer.Actors;
+using GameServer.DependencyInjection;
+using GameServer.Models;
+using GameServer.Models.Collisions;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace GameServer.Tests.Actors;
+
+public sealed class CollisionSessionTests
+{
+    [Fact]
+    public async Task TickFindsShipsCrossingBetweenFramesAmongHundredsOfObjects()
+    {
+        using var services = new ServiceCollection().AddGameServer().BuildServiceProvider(validateScopes: true);
+        await using var game = await services.GetRequiredService<GameSessionFactory>().CreateAsync();
+        var token = TestContext.Current.CancellationToken;
+        var left = ShipAt(0, 0, 2);
+        var right = ShipAt(2, 0, -2);
+        await game.AddShipAsync(left, token);
+        await game.AddShipAsync(right, token);
+        for (var index = 1; index <= 300; index++)
+        {
+            await game.AddShipAsync(ShipAt(10 * index, 10), token);
+        }
+
+        await game.StartAsync(left.OwnerId, left.Id, "Move", token);
+        await game.StartAsync(right.OwnerId, right.Id, "Move", token);
+        var snapshot = await game.TickAsync(token);
+        var collision = Assert.Single(snapshot.Collisions);
+
+        Assert.Equal(left.Id, collision.First);
+        Assert.Equal(right.Id, collision.Second);
+        Assert.Equal(new Vector(2, 0), snapshot.Ships.Single(ship => ship.Id == left.Id).Location);
+        Assert.Equal(new Vector(0, 0), snapshot.Ships.Single(ship => ship.Id == right.Id).Location);
+    }
+
+    [Fact]
+    public async Task TorpedoCanHitOtherShipsDuringItsFirstTick()
+    {
+        var table = CollisionTableBuilder.Build([[new GridCell(0, 0)]], 3);
+        using var file = new MemoryStream();
+        table.Save(file);
+        file.Position = 0;
+        using var services = new ServiceCollection().AddSingleton(CollisionTable.Load(file))
+            .AddGameServer().BuildServiceProvider(validateScopes: true);
+        await using var game = await services.GetRequiredService<GameSessionFactory>().CreateAsync();
+        var token = TestContext.Current.CancellationToken;
+        var source = ShipAt(0, 0);
+        var target = ShipAt(1, 0) with { AngularVelocity = new Angle(1, 4) };
+        await game.AddArmedShipAsync(source, new TorpedoLoadout(ammunition: 1, torpedoSpeed: 2), token);
+        await game.AddShipAsync(target, token);
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => game.AddArmedShipAsync(
+            ShipAt(10, 10), new TorpedoLoadout(ammunition: 1, torpedoSpeed: 4), token));
+        await game.StartAsync(target.OwnerId, target.Id, "Rotate", token);
+        await game.FireAsync(source.OwnerId, source.Id, token);
+        var torpedo = Assert.Single((await game.ReadAsync(token)).Torpedoes);
+
+        var snapshot = await game.TickAsync(token);
+        var hit = Assert.Single(snapshot.Collisions);
+        Assert.Equal(torpedo.Id, hit.First);
+        Assert.Equal(target.Id, hit.Second);
+        Assert.Empty(snapshot.Torpedoes);
+        Assert.True(snapshot.Ships.Single(ship => ship.Id == target.Id).IsDisabled);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => game.FireAsync(target.OwnerId, target.Id, token));
+
+        var next = await game.TickAsync(token);
+        Assert.Equal(new Angle(1, 4), next.Ships.Single(ship => ship.Id == target.Id).Angle);
+    }
+
+    private static ShipDefinition ShipAt(int x, int y, int dx = 0) =>
+        new(Guid.NewGuid(), Guid.NewGuid(), new Vector(x, y), new Vector(dx, 0), default, default);
+}
