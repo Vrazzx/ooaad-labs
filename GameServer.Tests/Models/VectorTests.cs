@@ -18,8 +18,8 @@ public sealed class VectorTests
     {
         var two = new Vector(1, 2);
         var three = new Vector(1, 2, 3);
-        Assert.Throws<ArgumentException>(() => two + three);
-        Assert.Throws<ArgumentException>(() => three + two);
+        Assert.Throws<ArgumentException>("right", () => two + three);
+        Assert.Throws<ArgumentException>("right", () => three + two);
     }
 
     [Fact]
