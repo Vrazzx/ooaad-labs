@@ -19,8 +19,7 @@ public sealed class AdapterBuilder : IAdapterBuilder
         {{ for member in members }}
             public {{ member.type }} {{ member.name }}
             {
-        {{ if member.readable }}        get => ({{ member.type }})_source.GetProperty(nameof({{ member.name }}));
-        {{ end }}{{ if member.writable }}        set => _source.SetProperty(nameof({{ member.name }}), value);
+        {{ for accessor in member.accessors }}        {{ accessor }}
         {{ end }}    }
         {{ end }}}
         """);
@@ -30,57 +29,53 @@ public sealed class AdapterBuilder : IAdapterBuilder
 
     public AdapterBuilder(Type contract)
     {
-        ArgumentNullException.ThrowIfNull(contract);
-        if (!contract.IsInterface || !contract.IsVisible || contract.ContainsGenericParameters)
-        {
-            throw new ArgumentException("Expected a visible, closed interface.", nameof(contract));
-        }
-
-        if (contract.GetInterfaces().Prepend(contract)
-            .SelectMany(type => type.GetMethods())
-            .Any(method => method.IsAbstract && (method.IsStatic || !method.IsSpecialName ||
-                !(method.Name.StartsWith("get_", StringComparison.Ordinal) ||
-                  method.Name.StartsWith("set_", StringComparison.Ordinal)))))
-        {
-            throw new NotSupportedException("The generated adapter supports instance properties.");
-        }
-
-        _contract = contract;
+        _contract = RequirePropertyContract(AdapterContract.RequireVisibleClosedInterface(contract, nameof(contract)));
     }
 
     public void AddMember(PropertyInfo property)
     {
         ArgumentNullException.ThrowIfNull(property);
-        if (property.DeclaringType is not { IsInterface: true } owner || !owner.IsAssignableFrom(_contract))
-        {
-            throw new ArgumentException("The property must belong to the adapter contract.", nameof(property));
-        }
-
-        if (property.GetIndexParameters().Length != 0 ||
-            (property.GetMethod ?? property.SetMethod)!.IsStatic ||
-            property.PropertyType.IsByRef || property.PropertyType.IsByRefLike ||
-            property.PropertyType.IsPointer || property.PropertyType.IsFunctionPointer ||
-            HasInitSetter(property))
-        {
-            throw new NotSupportedException($"Unsupported adapter property '{property.Name}'.");
-        }
-
-        if (_properties.Any(existing => existing.Name == property.Name && existing.PropertyType != property.PropertyType))
-        {
-            throw new NotSupportedException($"Conflicting types for adapter property '{property.Name}'.");
-        }
-
-        _properties.Add(property);
+        _properties.Add(RequireCompatibleMember(RequireSupportedMember(RequireDeclaredMember(property))));
     }
+
+    private static Type RequirePropertyContract(Type contract) => contract switch
+    {
+        var type when type.GetInterfaces().Prepend(type).SelectMany(part => part.GetMethods())
+            .All(method => !method.IsAbstract || AdapterContract.IsInstancePropertyAccessor(method)) => type,
+        _ => throw new NotSupportedException("The generated adapter supports instance properties.")
+    };
+
+    private PropertyInfo RequireDeclaredMember(PropertyInfo property) => property.DeclaringType switch
+    {
+        { IsInterface: true } owner when owner.IsAssignableFrom(_contract) => property,
+        _ => throw new ArgumentException("The property must belong to the adapter contract.", nameof(property))
+    };
+
+    private static PropertyInfo RequireSupportedMember(PropertyInfo property) => property switch
+    {
+        var member when AdapterContract.HasSupportedPropertySignature(member)
+            && (member.GetMethod ?? member.SetMethod) is { IsStatic: false } => member,
+        _ => throw new NotSupportedException($"Unsupported adapter property '{property.Name}'.")
+    };
+
+    private PropertyInfo RequireCompatibleMember(PropertyInfo property) => _properties
+        .Find(existing => existing.Name == property.Name && existing.PropertyType != property.PropertyType) switch
+    {
+        null => property,
+        _ => throw new NotSupportedException($"Conflicting types for adapter property '{property.Name}'.")
+    };
 
     public string Build()
     {
-        var members = _properties.GroupBy(property => property.Name, StringComparer.Ordinal).Select(group => new
+        var members = _properties.GroupBy(property => property.Name, StringComparer.Ordinal).Select(group =>
         {
-            Name = CSharpTypeName.Identifier(group.Key),
-            Type = CSharpTypeName.Format(group.First().PropertyType),
-            Readable = group.Any(property => property.GetMethod is { IsPublic: true }),
-            Writable = group.Any(property => property.SetMethod is { IsPublic: true })
+            var name = CSharpTypeName.Identifier(group.Key);
+            var type = CSharpTypeName.Format(group.First().PropertyType);
+            var getters = group.Where(property => property.GetMethod is { IsPublic: true }).Take(1)
+                .Select(_ => $"get => ({type})_source.GetProperty(nameof({name}));");
+            var setters = group.Where(property => property.SetMethod is { IsPublic: true }).Take(1)
+                .Select(_ => $"set => _source.SetProperty(nameof({name}), value);");
+            return new { Name = name, Type = type, Accessors = getters.Concat(setters).ToArray() };
         }).ToArray();
 
         return SourceTemplate.Render(new
@@ -90,8 +85,4 @@ public sealed class AdapterBuilder : IAdapterBuilder
             Members = members
         });
     }
-
-    private static bool HasInitSetter(PropertyInfo property) =>
-        property.SetMethod?.ReturnParameter.GetRequiredCustomModifiers()
-            .Contains(typeof(System.Runtime.CompilerServices.IsExternalInit)) == true;
 }
