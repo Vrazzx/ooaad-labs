@@ -1,3 +1,4 @@
+using System.Reflection;
 using GameServer.Interfaces;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -9,7 +10,7 @@ public static partial class GeneratedCommandServices
         this IServiceCollection services, string property, Func<IServiceProvider, IDictionary<string, object>, TValue> read)
         where TContract : class
     {
-        ValidateProperty<TContract, TValue>(property, isGetter: true);
+        RequireAccessor<TContract, TValue>(property, static member => member.GetMethod);
         return services.AddKeyedScoped<AdapterPropertyGetter>((typeof(TContract), property),
             (scope, _) => properties => read(scope, properties));
     }
@@ -18,18 +19,25 @@ public static partial class GeneratedCommandServices
         this IServiceCollection services, string property, Action<IServiceProvider, IDictionary<string, object>, TValue> write)
         where TContract : class
     {
-        ValidateProperty<TContract, TValue>(property, isGetter: false);
+        RequireAccessor<TContract, TValue>(property, static member => member.SetMethod);
         return services.AddKeyedScoped<AdapterPropertySetter>((typeof(TContract), property),
             (scope, _) => (properties, value) => write(scope, properties, (TValue)value!));
     }
 
-    private static void ValidateProperty<TContract, TValue>(string name, bool isGetter)
+    private static MethodInfo RequireAccessor<TContract, TValue>(string name, Func<PropertyInfo, MethodInfo?> accessor)
     {
-        if (!typeof(TContract).IsInterface || !Properties(typeof(TContract)).Any(property =>
-            property.Name == name && property.PropertyType == typeof(TValue) &&
-            (isGetter ? property.GetMethod : property.SetMethod) is not null))
+        var contract = typeof(TContract) switch
         {
-            throw new ArgumentException("The strategy must match an adapter property and its type.", nameof(name));
-        }
+            { IsInterface: true } type => type,
+            _ => throw InvalidStrategy()
+        };
+
+        return Properties(contract)
+            .Where(property => property.Name == name && property.PropertyType == typeof(TValue))
+            .Select(accessor)
+            .FirstOrDefault(method => method is not null) ?? throw InvalidStrategy();
+
+        ArgumentException InvalidStrategy() =>
+            new("The strategy must match an adapter property and its type.", nameof(name));
     }
 }
