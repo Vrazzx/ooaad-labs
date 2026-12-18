@@ -65,10 +65,13 @@ public static partial class GeneratedCommandServices
             $"Adapters.{contract.FullName!.Replace('.', '_')}Adapter",
             (scope, _) => scope.GetRequiredKeyedService<ObjectAdapterFactory<TContract>>(adapterKey));
 
-        RegisterCommand($"Commands.{command.FullName!.Replace('.', '_')}");
-        if (useShortKey)
+        var fullKey = $"Commands.{command.FullName!.Replace('.', '_')}";
+        var shortKeys = Enumerable.Repeat(command, 1)
+            .Where(_ => useShortKey)
+            .Select(type => $"Commands.{type.Name[..^"Command".Length]}");
+        foreach (var key in shortKeys.Prepend(fullKey))
         {
-            RegisterCommand($"Commands.{command.Name[..^"Command".Length]}");
+            RegisterCommand(key);
         }
 
         void RegisterCommand(string key) =>

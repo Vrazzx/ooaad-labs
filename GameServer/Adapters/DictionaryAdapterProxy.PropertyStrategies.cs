@@ -9,20 +9,18 @@ public partial class DictionaryAdapterProxy
     {
         _read = property =>
         {
-            var read = services.GetKeyedService<AdapterPropertyGetter>((contract, property));
-            return read is null ? _properties[property] : read(_properties);
+            var read = services.GetKeyedService<AdapterPropertyGetter>((contract, property)) ?? ReadDefault;
+            return read(_properties);
+
+            object? ReadDefault(IDictionary<string, object> properties) => properties[property];
         };
         _write = (property, value) =>
         {
-            var write = services.GetKeyedService<AdapterPropertySetter>((contract, property));
-            if (write is null)
-            {
-                _properties[property] = value!;
-            }
-            else
-            {
-                write(_properties, value);
-            }
+            var write = services.GetKeyedService<AdapterPropertySetter>((contract, property)) ?? WriteDefault;
+            write(_properties, value);
+
+            void WriteDefault(IDictionary<string, object> properties, object? newValue) =>
+                properties[property] = newValue!;
         };
     }
 }
