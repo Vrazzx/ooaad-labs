@@ -68,6 +68,36 @@ public sealed class CollisionSessionTests
         Assert.Equal(new Angle(1, 4), next.Ships.Single(ship => ship.Id == target.Id).Angle);
     }
 
+    [Fact]
+    public async Task OneTorpedoCanHitMultipleTargetsInTheSameTick()
+    {
+        var table = CollisionTableBuilder.Build([[new GridCell(0, 0)]], 2);
+        using var services = new ServiceCollection().AddSingleton(table)
+            .AddGameServer().BuildServiceProvider(validateScopes: true);
+        await using var game = await services.GetRequiredService<GameSessionFactory>().CreateAsync();
+        var token = TestContext.Current.CancellationToken;
+        var source = ShipAt(0, 0);
+        var firstTarget = ShipAt(1, 0);
+        var secondTarget = ShipAt(2, 0);
+        var adjacent = ShipAt(1, 1);
+        await game.AddArmedShipAsync(source, new TorpedoLoadout(ammunition: 1, torpedoSpeed: 2), token);
+        await game.AddShipAsync(firstTarget, token);
+        await game.AddShipAsync(secondTarget, token);
+        await game.AddShipAsync(adjacent, token);
+        await game.FireAsync(source.OwnerId, source.Id, token);
+        var torpedo = Assert.Single((await game.ReadAsync(token)).Torpedoes);
+
+        var snapshot = await game.TickAsync(token);
+
+        Assert.Equal([
+            new CollisionEvent(torpedo.Id, firstTarget.Id),
+            new CollisionEvent(torpedo.Id, secondTarget.Id)
+        ], snapshot.Collisions);
+        Assert.Equal([firstTarget.Id, secondTarget.Id], snapshot.Ships
+            .Where(ship => ship.IsDisabled).Select(ship => ship.Id));
+        Assert.Empty(snapshot.Torpedoes);
+    }
+
     private static ShipDefinition ShipAt(int x, int y, int dx = 0) =>
         new(Guid.NewGuid(), Guid.NewGuid(), new Vector(x, y), new Vector(dx, 0), default, default);
 }
