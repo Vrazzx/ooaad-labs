@@ -5,6 +5,16 @@ namespace GameServer.Adapters;
 
 internal static class AdapterContract
 {
+    internal static Type RequireClosedInterface(Type interfaceType)
+    {
+        ArgumentNullException.ThrowIfNull(interfaceType);
+        return interfaceType switch
+        {
+            { IsInterface: true, ContainsGenericParameters: false } => interfaceType,
+            _ => throw new ArgumentException("Expected a closed interface.", nameof(interfaceType))
+        };
+    }
+
     internal static Type RequireVisibleClosedInterface(Type contract, string parameter)
     {
         ArgumentNullException.ThrowIfNull(contract, parameter);
