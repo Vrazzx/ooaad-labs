@@ -1,0 +1,84 @@
+name: CI
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    outputs:
+      coverage: ${{ steps.coverage.outputs.summary }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore
+        run: dotnet restore GameServer.sln
+      - name: Check tracked build files
+        run: test -z "$(git ls-files -ci --exclude-standard)"
+      - name: Build once
+        run: dotnet build GameServer.sln --configuration Release --no-restore
+      - name: Test and collect coverage
+        env:
+          VSTEST_ARTIFACTS_BASE_DIRECTORY: ${{ runner.temp }}
+        run: >-
+          dotnet test GameServer.sln --configuration Release --no-build
+          --collect "XPlat Code Coverage" --results-directory TestResults
+          -- 'DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Include=[GameServer]*'
+
+      - name: Merge coverage reports
+        if: ${{ hashFiles('TestResults/**/coverage.cobertura.xml') != '' }}
+        uses: danielpalme/ReportGenerator-GitHub-Action@5.6.2
+        with:
+          reports: 'TestResults/**/coverage.cobertura.xml'
+          targetdir: ${{ runner.temp }}/coverage-report
+          toolpath: ${{ runner.temp }}/reportgenerator
+          reporttypes: JsonSummary
+
+      - name: Enforce coverage
+        id: coverage
+        shell: bash
+        run: |
+          report="$RUNNER_TEMP/coverage-report/Summary.json"
+          passed=false
+          if [[ -z "$(git ls-files 'GameServer/*.cs')" ]]; then
+            summary='Покрытие строк: в решении пока нет исполняемых строк.'
+            passed=true
+          elif [[ ! -s "$report" ]]; then
+            summary='Покрытие строк не вычислено: отсутствует отчёт.'
+          else
+            read -r covered total <<< "$(jq -er '.summary | [.coveredlines, .coverablelines] | @tsv' "$report")"
+            if (( total == 0 )); then
+              summary='Покрытие строк не вычислено: в отчёте нет строк для проверки.'
+            else
+              percent=$(awk -v covered="$covered" -v total="$total" 'BEGIN { printf "%.2f", 100 * covered / total }')
+              summary="Покрытие строк: **$percent%** ($covered/$total). Порог: > 90%."
+              if (( covered * 100 > total * 90 )); then
+                passed=true
+              fi
+            fi
+          fi
+          printf 'summary=%s\n' "$summary" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$summary"
+          test "$passed" = true
+
+  comment:
+    needs: verify
+    if: always() && needs.verify.outputs.coverage != '' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Publish coverage
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.number }}
+          COVERAGE: ${{ needs.verify.outputs.coverage }}
+        run: gh pr comment "$PR" --edit-last --create-if-none --body "$COVERAGE"
