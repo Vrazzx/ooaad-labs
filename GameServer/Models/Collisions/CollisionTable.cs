@@ -8,14 +8,7 @@ public sealed partial class CollisionTable
 
     internal CollisionTable(CollisionTableData data)
     {
-        if (data.MaximumStep is < 0 or > 16 || data.Range is < 1 or > 128 ||
-            data.Shapes is not { Length: > 0 } || data.Classifications is null ||
-            data.Classifications.Length != StorageSize(data.Shapes.Length, data.Range, data.MaximumStep))
-        {
-            throw new InvalidDataException("Invalid collision table dimensions.");
-        }
-
-        _data = data;
+        _data = CollisionProfile.ValidateTable(data);
         _offsetSize = data.Range * 2 + 1;
         _speedSize = data.MaximumStep * 4 + 1;
     }
@@ -35,46 +28,30 @@ public sealed partial class CollisionTable
         var secondVelocity = Velocity(second);
         var x = (long)second.From.X - first.From.X;
         var y = (long)second.From.Y - first.From.Y;
-        if (Math.Abs(x) > _data.Range || Math.Abs(y) > _data.Range)
-        {
-            return false;
-        }
+        return Math.Abs(x) <= _data.Range && Math.Abs(y) <= _data.Range
+            && IsMarked(first.Shape, second.Shape, (int)x, (int)y,
+                secondVelocity.X - firstVelocity.X, secondVelocity.Y - firstVelocity.Y);
+    }
 
-        var index = Index(first.Shape, second.Shape, (int)x, (int)y,
-            secondVelocity.X - firstVelocity.X, secondVelocity.Y - firstVelocity.Y);
+    private bool IsMarked(int first, int second, int x, int y, int vx, int vy)
+    {
+        var index = Index(first, second, x, y, vx, vy);
         return (_data.Classifications[index / 8] & (1 << (index % 8))) != 0;
     }
 
-    internal void Mark(int first, int second, int x, int y, int vx, int vy)
+    internal void Mark(int first, int second, int x, int y, int vx, int vy, bool collides)
     {
         var index = Index(first, second, x, y, vx, vy);
-        _data.Classifications[index / 8] |= (byte)(1 << (index % 8));
-    }
-
-    internal static int StorageSize(int shapeCount, int range, int maximumStep)
-    {
-        var offsets = (long)range * 2 + 1;
-        var speeds = (long)maximumStep * 4 + 1;
-        var bits = checked((long)shapeCount * shapeCount * offsets * offsets * speeds * speeds);
-        if (bits > 50_000_000)
-        {
-            throw new ArgumentOutOfRangeException(nameof(shapeCount), "Collision profile exceeds the table capacity.");
-        }
-
-        return (int)((bits + 7) / 8);
+        _data.Classifications[index / 8] |= (byte)(Convert.ToInt32(collides) << (index % 8));
     }
 
     private GridCell Velocity(CollisionMotion motion)
     {
         _ = Bounds(motion.Shape);
-        var x = (long)motion.To.X - motion.From.X;
-        var y = (long)motion.To.Y - motion.From.Y;
-        if (Math.Abs(x) > MaximumStep || Math.Abs(y) > MaximumStep)
-        {
-            throw new ArgumentOutOfRangeException(nameof(motion), "Movement exceeds the prepared collision profile.");
-        }
-
-        return new GridCell((int)x, (int)y);
+        const string message = "Movement exceeds the prepared collision profile.";
+        return new GridCell(
+            CollisionProfile.RequireStep((long)motion.To.X - motion.From.X, MaximumStep, nameof(motion), message),
+            CollisionProfile.RequireStep((long)motion.To.Y - motion.From.Y, MaximumStep, nameof(motion), message));
     }
 
     private int Index(int first, int second, int x, int y, int vx, int vy)
