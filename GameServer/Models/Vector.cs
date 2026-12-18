@@ -10,12 +10,8 @@ public sealed class Vector(params int[] components) : IEquatable<Vector>
 
     public static Vector operator +(Vector left, Vector right)
     {
-        if (left.Dimension != right.Dimension)
-        {
-            throw new ArgumentException("Vector dimensions must match.", nameof(right));
-        }
-
-        var result = new int[left.Dimension];
+        var dimension = right.RequireDimension(left.Dimension, nameof(right), "Vector dimensions must match.");
+        var result = new int[dimension];
         for (var index = 0; index < result.Length; index++)
         {
             result[index] = checked(left[index] + right[index]);
@@ -23,6 +19,12 @@ public sealed class Vector(params int[] components) : IEquatable<Vector>
 
         return new Vector(result);
     }
+
+    internal int RequireDimension(int expected, string parameter, string message) => Dimension switch
+    {
+        var actual when actual == expected => actual,
+        _ => throw new ArgumentException(message, parameter)
+    };
 
     public bool Equals(Vector? other) =>
         other is not null && _components.AsSpan().SequenceEqual(other._components);
