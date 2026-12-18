@@ -16,15 +16,14 @@ internal static class CSharpTypeName
 
     internal static string Identifier(string name) => Keywords.Contains(name) ? $"@{name}" : name;
 
-    internal static string Format(Type type)
+    internal static string Format(Type type) => type switch
     {
-        if (type.IsArray)
-        {
-            return $"{Format(type.GetElementType()!)}[{new string(',', type.GetArrayRank() - 1)}]";
-        }
+        { IsArray: true } array => FormatArray(array),
+        _ => FormatNamedType(type, type.GetGenericArguments())
+    };
 
-        return FormatNamedType(type, type.GetGenericArguments());
-    }
+    private static string FormatArray(Type type) =>
+        $"{Format(type.GetElementType()!)}[{new string(',', type.GetArrayRank() - 1)}]";
 
     private static string FormatNamedType(Type type, Type[] arguments)
     {
